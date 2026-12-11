@@ -19,11 +19,12 @@
       (lambda/response->)))
 
 (defn -main
-  [my-token local-uri]
+  [my-token local-uri fs-uri]
   
   (let [config 
         { :test-server false
           :local-server local-uri
+          :file-server fs-uri
           :token my-token
           :polling {:update-timeout 1000}}]
   (polling/run-polling config)

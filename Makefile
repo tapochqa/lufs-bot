@@ -1,3 +1,14 @@
+mu:
+	mu $(filename) > /tmp/vl.json
+	vl-convert vl2png --vl-version 6.1 --input /tmp/vl.json --output /tmp/vl.png --ppi 300
+
+
+
+
+
+
+
+
 lint:
 	clj-kondo --lint src
 

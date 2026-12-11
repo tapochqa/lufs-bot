@@ -3,7 +3,9 @@
     [tg-bot-api.telegram :as telegram]
     [clojure.java.io :as io]
     [lufs-clj.core :as lufs]
-    [me.raynes.conch :as conch]))
+    [me.raynes.conch :as conch]
+    [me.raynes.conch.low-level :as low-level]
+    [clojure.string :as str]))
 
 
 (defmacro with-safe-log
@@ -65,6 +67,9 @@
     (clojure.java.io/copy in out)
     file))
 
+(defn ypoc [file uri]
+  (copy uri file))
+
 
 (defn entry->str
   [e]
@@ -98,84 +103,29 @@
     (and 
       (some? (:audio message))
       #_(> 20000000 (get-in message [:audio :file_size])))
-    (let [file
-        (->
-          (with-safe-log
-            (telegram/get-file 
-            config
-            (get-in message [:audio :file_id])))
-          :file_path
-          (copy "temp"))
-        
-        
-        lufses
-        {LOADING nil}
-        
-        
-        sent-message
-        (with-safe-log
-          (telegram/send-message 
-            config
-            (get-in message [:chat :id])
-            (parse-lufses lufses)
-            {:parse-mode "markdown"
-             :reply-to-message-id (:message_id message)}))
-        
-        edit
-        (fn [m]
-          (with-safe-log
-            (telegram/edit-message-text
-             config
-             (get-in message [:chat :id])
-             (:message_id sent-message)
-             m
-             {:parse-mode "markdown"})))
-        
-        lufses
-        (assoc lufses 
-          :Integrated
-          (lufs/integrated file))
-        
-        edited-message
-        (edit (parse-lufses lufses))
-        
-        lufses
-        (assoc lufses
-          :Short-Term
-          (lufs/short-term file))
-        
-        edited-message
-        (edit (parse-lufses lufses))
-        
-        lufses
-        (assoc lufses
-          :Momentary
-          (lufs/momentary file))
-        
-        edited-message
-        (edit (parse-lufses lufses))
-        
-        lufses
-        (assoc lufses
-          :LRA
-          (lufs/lra file))
-        
-        edited-message
-        (edit (parse-lufses lufses))
+    (let [filename
+          (->
+            (with-safe-log
+              (telegram/get-file 
+              config
+              (get-in message [:audio :file_id])))
+            :file_path
+            (str/split #"/")
+            last)
           
-        lufses
-        (assoc lufses
-          :True-Peak
-          (true-peak file))
+          file
+          (->> filename
+            (format "%s/%s" (:file-server config))
+            (ypoc (format "/tmp/%s" filename)))]
+      
+      (conch/let-programs [make "/usr/bin/make"]          
         
-        edited-message
-        (edit (parse-lufses lufses))
-        
-        lufses
-        (dissoc lufses LOADING)
-        
-        edited-message
-        (edit (parse-lufses lufses))])
+          (make "mu" (format "filename=/tmp/%s" filename)
+            ))
+      
+      (telegram/send-photo config
+        (get-in message [:chat :id])
+        (slurp "/tmp/vl.png")))
     
     
     
@@ -184,13 +134,7 @@
       (telegram/send-message
             config
             (get-in message [:chat :id])
-            "Пришлите аудио, и я посчитаю его громкость"))
-    
-    #_(<= 20000000 (get-in message [:audio :file_size]))
-    #_(telegram/send-message 
-          config
-          (get-in message [:chat :id])
-          "Файл должен быть меньше 20-ти мегабайт")))
+            "Пришлите аудио, и я посчитаю его громкость"))))
 
 
 
@@ -203,8 +147,35 @@
 (comment
   
   
+  (defn vl-pipeline []
+  ;; 1. Start the first process: mu 'Shortcut Input (File Path)'
+  ;; Note: The single quotes are part of the argument string here
+  (let [mu-proc (low-level/proc "mu" "/tmp/file_0.mp3")
+        
+        ;; 2. Start the second process: vl-convert vl2png ...
+        vl-proc (low-level/proc "vl-convert" "vl2png" 
+                         "--vl-version" "6.1" 
+                         "--input" "/tmp/vl.json" 
+                         "--output" "/tmp/vl.png" 
+                         "--ppi" "300")]
 
-  
+    ;; 3. Redirect stdout from mu to the stdin of vl-convert
+    ;; We use a future to avoid blocking the main thread while copying
+    (future 
+      (with-open [out (io/reader (:out mu-proc))]
+        (with-open [in (io/writer (:in vl-proc))]
+          (io/copy out in))))
+    
+    ;; 4. Read the output/errors to ensure the process completes
+    (let [output (low-level/stream-to-string vl-proc :out)
+          error  (low-level/stream-to-string vl-proc :err)]
+      (println "Output:" output)
+      (when (seq error) (println "Error:" error))
+      
+      ;; Check exit code (optional)
+      (println "Exit Code:" (low-level/exit-code vl-proc)))))
+
+(vl-pipeline)
   
   
   
