@@ -125,7 +125,7 @@
       
       (telegram/send-photo config
         (get-in message [:chat :id])
-        (slurp "/tmp/vl.png")))
+        (clojure.java.io/file "/tmp/vl.png")))
     
     
     
@@ -145,38 +145,8 @@
 
 
 (comment
-  
-  
-  (defn vl-pipeline []
-  ;; 1. Start the first process: mu 'Shortcut Input (File Path)'
-  ;; Note: The single quotes are part of the argument string here
-  (let [mu-proc (low-level/proc "mu" "/tmp/file_0.mp3")
-        
-        ;; 2. Start the second process: vl-convert vl2png ...
-        vl-proc (low-level/proc "vl-convert" "vl2png" 
-                         "--vl-version" "6.1" 
-                         "--input" "/tmp/vl.json" 
-                         "--output" "/tmp/vl.png" 
-                         "--ppi" "300")]
 
-    ;; 3. Redirect stdout from mu to the stdin of vl-convert
-    ;; We use a future to avoid blocking the main thread while copying
-    (future 
-      (with-open [out (io/reader (:out mu-proc))]
-        (with-open [in (io/writer (:in vl-proc))]
-          (io/copy out in))))
-    
-    ;; 4. Read the output/errors to ensure the process completes
-    (let [output (low-level/stream-to-string vl-proc :out)
-          error  (low-level/stream-to-string vl-proc :err)]
-      (println "Output:" output)
-      (when (seq error) (println "Error:" error))
-      
-      ;; Check exit code (optional)
-      (println "Exit Code:" (low-level/exit-code vl-proc)))))
-
-(vl-pipeline)
-  
+  (ypoc "/tmp/file_0.mp3" "http://local.kanchiki.ru:8083/file_0.mp3")
   
   
   )
