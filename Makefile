@@ -77,4 +77,7 @@ set-webhook-2:
 delete-webhook:
 	curl 'https://api.telegram.org/bot$(token)/deleteWebhook'
 
+logout:
+	curl 'https://api.telegram.org/bot$(token)/logOut'
+
 all: bash-package deploy

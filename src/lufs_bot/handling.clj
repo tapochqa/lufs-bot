@@ -36,7 +36,7 @@
    will fix later"
   [filename]
   
-  (conch/with-programs [ffmpeg]
+  (conch/let-programs [ffmpeg "/opt/homebrew/bin/ffmpeg"]
     
     (ffmpeg 
       "-nostats"
